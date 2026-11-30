@@ -1,0 +1,1124 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >
+  East-west integration for up to five VPCs. Supports either a new TGW or
+  reuse of an existing TGW. Existing-TGW mode requires all workload attachments
+  to share one existing TGW route table; their attachment associations are preserved.
+
+Parameters:
+  ProjectName:
+    Type: String
+    Default: centralized-east-west
+    AllowedPattern: '[A-Za-z0-9-]+'
+  CreateNewTransitGateway:
+    Type: String
+    Default: 'false'
+    AllowedValues: ['true', 'false']
+    Description: true creates a TGW; false reuses ExistingTransitGatewayId.
+  ExistingTransitGatewayId:
+    Type: String
+    Default: ''
+    Description: Required in existing-TGW mode.
+  ExistingSpokeTgwRouteTableId:
+    Type: String
+    Default: ''
+    Description: >
+      Existing TGW route table associated with all workload VPC attachments.
+      Required in existing-TGW mode; this template does not change those associations.
+  ExistingSpokeRouteTableMode:
+    Type: String
+    Default: SHARED
+    AllowedValues: [SHARED, PER_VPC]
+    Description: >
+      Existing-TGW mode only. SHARED means all workload attachments use one TGW route table.
+      PER_VPC means each workload VPC has its own TGW route table; provide VpcNSpokeTgwRouteTableId.
+  AmazonSideAsn:
+    Type: Number
+    Default: 64520
+    MinValue: 64512
+    MaxValue: 65534
+  InspectionVpcId:
+    Type: String
+  InspectionTgwSubnetAz1Id:
+    Type: String
+  InspectionTgwSubnetAz2Id:
+    Type: String
+  InspectionTgwRouteTableAz1Id:
+    Type: String
+  InspectionTgwRouteTableAz2Id:
+    Type: String
+  InspectionFirewallRouteTableAz1Id:
+    Type: String
+  InspectionFirewallRouteTableAz2Id:
+    Type: String
+  FirewallEndpointAz1:
+    Type: String
+    Description: Firewall endpoint ID in AZ1, e.g. vpce-... (not AZ:vpce-...).
+  FirewallEndpointAz2:
+    Type: String
+    Description: Firewall endpoint ID in AZ2, e.g. vpce-... (not AZ:vpce-...).
+  Vpc1Id:
+    Type: String
+    
+    Description: Required workload VPC ID.
+  Vpc1Cidr:
+    Type: String
+    
+    Description: Workload VPC CIDR for VPC1.
+  Vpc1ExistingAttachmentId:
+    Type: String
+    Default: ''
+    Description: Existing TGW attachment ID for VPC1; required in existing-TGW mode.
+  Vpc1SpokeTgwRouteTableId:
+    Type: String
+    Default: ''
+    Description: Existing TGW route table associated with VPC1 attachment; used in PER_VPC mode.
+  Vpc1TgwSubnetAz1Id:
+    Type: String
+    Default: ''
+    Description: TGW attachment subnet in AZ1; required in new-TGW mode.
+  Vpc1TgwSubnetAz2Id:
+    Type: String
+    Default: ''
+    Description: TGW attachment subnet in AZ2; required in new-TGW mode.
+  Vpc1PrivateRouteTableAz1Id:
+    Type: String
+    
+    Description: Private workload route table for AZ1 subnets in VPC1.
+  Vpc1PrivateRouteTableAz2Id:
+    Type: String
+    
+    Description: Private workload route table for AZ2 subnets in VPC1.
+  Vpc2Id:
+    Type: String
+    
+    Description: Required workload VPC ID.
+  Vpc2Cidr:
+    Type: String
+    
+    Description: Workload VPC CIDR for VPC2.
+  Vpc2ExistingAttachmentId:
+    Type: String
+    Default: ''
+    Description: Existing TGW attachment ID for VPC2; required in existing-TGW mode.
+  Vpc2SpokeTgwRouteTableId:
+    Type: String
+    Default: ''
+    Description: Existing TGW route table associated with VPC2 attachment; used in PER_VPC mode.
+  Vpc2TgwSubnetAz1Id:
+    Type: String
+    Default: ''
+    Description: TGW attachment subnet in AZ1; required in new-TGW mode.
+  Vpc2TgwSubnetAz2Id:
+    Type: String
+    Default: ''
+    Description: TGW attachment subnet in AZ2; required in new-TGW mode.
+  Vpc2PrivateRouteTableAz1Id:
+    Type: String
+    
+    Description: Private workload route table for AZ1 subnets in VPC2.
+  Vpc2PrivateRouteTableAz2Id:
+    Type: String
+    
+    Description: Private workload route table for AZ2 subnets in VPC2.
+  Vpc3Id:
+    Type: String
+    
+    Description: Required workload VPC ID.
+  Vpc3Cidr:
+    Type: String
+    
+    Description: Workload VPC CIDR for VPC3.
+  Vpc3ExistingAttachmentId:
+    Type: String
+    Default: ''
+    Description: Existing TGW attachment ID for VPC3; required in existing-TGW mode.
+  Vpc3SpokeTgwRouteTableId:
+    Type: String
+    Default: ''
+    Description: Existing TGW route table associated with VPC3 attachment; used in PER_VPC mode.
+  Vpc3TgwSubnetAz1Id:
+    Type: String
+    Default: ''
+    Description: TGW attachment subnet in AZ1; required in new-TGW mode.
+  Vpc3TgwSubnetAz2Id:
+    Type: String
+    Default: ''
+    Description: TGW attachment subnet in AZ2; required in new-TGW mode.
+  Vpc3PrivateRouteTableAz1Id:
+    Type: String
+    
+    Description: Private workload route table for AZ1 subnets in VPC3.
+  Vpc3PrivateRouteTableAz2Id:
+    Type: String
+    
+    Description: Private workload route table for AZ2 subnets in VPC3.
+  Vpc4Id:
+    Type: String
+    
+    Description: Required workload VPC ID.
+  Vpc4Cidr:
+    Type: String
+    
+    Description: Workload VPC CIDR for VPC4.
+  Vpc4ExistingAttachmentId:
+    Type: String
+    Default: ''
+    Description: Existing TGW attachment ID for VPC4; required in existing-TGW mode.
+  Vpc4SpokeTgwRouteTableId:
+    Type: String
+    Default: ''
+    Description: Existing TGW route table associated with VPC4 attachment; used in PER_VPC mode.
+  Vpc4TgwSubnetAz1Id:
+    Type: String
+    Default: ''
+    Description: TGW attachment subnet in AZ1; required in new-TGW mode.
+  Vpc4TgwSubnetAz2Id:
+    Type: String
+    Default: ''
+    Description: TGW attachment subnet in AZ2; required in new-TGW mode.
+  Vpc4PrivateRouteTableAz1Id:
+    Type: String
+    
+    Description: Private workload route table for AZ1 subnets in VPC4.
+  Vpc4PrivateRouteTableAz2Id:
+    Type: String
+    
+    Description: Private workload route table for AZ2 subnets in VPC4.
+  Vpc5Id:
+    Type: String
+    Default: ''
+    Description: Optional fifth workload VPC ID.
+  Vpc5Cidr:
+    Type: String
+    Default: 10.55.0.0/16
+    Description: Workload VPC CIDR for VPC5.
+  Vpc5ExistingAttachmentId:
+    Type: String
+    Default: ''
+    Description: Existing TGW attachment ID for VPC5; required in existing-TGW mode.
+  Vpc5SpokeTgwRouteTableId:
+    Type: String
+    Default: ''
+    Description: Existing TGW route table associated with VPC5 attachment; used in PER_VPC mode.
+  Vpc5TgwSubnetAz1Id:
+    Type: String
+    Default: ''
+    Description: TGW attachment subnet in AZ1; required in new-TGW mode.
+  Vpc5TgwSubnetAz2Id:
+    Type: String
+    Default: ''
+    Description: TGW attachment subnet in AZ2; required in new-TGW mode.
+  Vpc5PrivateRouteTableAz1Id:
+    Type: String
+    Default: ''
+    Description: Private workload route table for AZ1 subnets in VPC5.
+  Vpc5PrivateRouteTableAz2Id:
+    Type: String
+    Default: ''
+    Description: Private workload route table for AZ2 subnets in VPC5.
+
+Conditions:
+  CreateNewTgw: !Equals [!Ref CreateNewTransitGateway, 'true']
+  UseSharedExistingSpokeRt: !And
+    - !Equals [!Ref CreateNewTransitGateway, 'false']
+    - !Equals [!Ref ExistingSpokeRouteTableMode, SHARED]
+  UsePerVpcExistingSpokeRt: !And
+    - !Equals [!Ref CreateNewTransitGateway, 'false']
+    - !Equals [!Ref ExistingSpokeRouteTableMode, PER_VPC]
+  UseSharedPreInspectionRt: !Or
+    - !Equals [!Ref CreateNewTransitGateway, 'true']
+    - !Equals [!Ref ExistingSpokeRouteTableMode, SHARED]
+  HasVpc5: !Not [!Equals [!Ref Vpc5Id, '']]
+  HasVpc5AndSharedPreRt: !And
+    - !Not [!Equals [!Ref Vpc5Id, '']]
+    - !Or
+      - !Equals [!Ref CreateNewTransitGateway, 'true']
+      - !Equals [!Ref ExistingSpokeRouteTableMode, SHARED]
+  HasVpc5AndPerVpcExistingRt: !And
+    - !Not [!Equals [!Ref Vpc5Id, '']]
+    - !Equals [!Ref ExistingSpokeRouteTableMode, PER_VPC]
+  CreateVpc1Attachment: !Equals [!Ref CreateNewTransitGateway, 'true']
+  CreateVpc2Attachment: !Equals [!Ref CreateNewTransitGateway, 'true']
+  CreateVpc3Attachment: !Equals [!Ref CreateNewTransitGateway, 'true']
+  CreateVpc4Attachment: !Equals [!Ref CreateNewTransitGateway, 'true']
+  CreateVpc5Attachment: !And
+    - !Equals [!Ref CreateNewTransitGateway, 'true']
+    - !Not [!Equals [!Ref Vpc5Id, '']]
+
+Resources:
+  NewTransitGateway:
+    Type: AWS::EC2::TransitGateway
+    Condition: CreateNewTgw
+    Properties:
+      AmazonSideAsn: !Ref AmazonSideAsn
+      AutoAcceptSharedAttachments: disable
+      DefaultRouteTableAssociation: disable
+      DefaultRouteTablePropagation: disable
+      DnsSupport: enable
+      VpnEcmpSupport: enable
+      Tags:
+        - Key: Name
+          Value: !Sub '${ProjectName}-tgw'
+
+  NewPreInspectionRouteTable:
+    Type: AWS::EC2::TransitGatewayRouteTable
+    Condition: CreateNewTgw
+    Properties:
+      TransitGatewayId: !Ref NewTransitGateway
+      Tags:
+        - Key: Name
+          Value: !Sub '${ProjectName}-pre-inspection-rt'
+
+  PostInspectionRouteTable:
+    Type: AWS::EC2::TransitGatewayRouteTable
+    Properties:
+      TransitGatewayId: !If [CreateNewTgw, !Ref NewTransitGateway, !Ref ExistingTransitGatewayId]
+      Tags:
+        - Key: Name
+          Value: !Sub '${ProjectName}-post-inspection-rt'
+
+  InspectionVpcAttachment:
+    Type: AWS::EC2::TransitGatewayVpcAttachment
+    Properties:
+      TransitGatewayId: !If [CreateNewTgw, !Ref NewTransitGateway, !Ref ExistingTransitGatewayId]
+      VpcId: !Ref InspectionVpcId
+      SubnetIds:
+        - !Ref InspectionTgwSubnetAz1Id
+        - !Ref InspectionTgwSubnetAz2Id
+      Options:
+        ApplianceModeSupport: enable
+        DnsSupport: enable
+        Ipv6Support: disable
+      Tags:
+        - Key: Name
+          Value: !Sub '${ProjectName}-inspection-attachment'
+
+  InspectionAttachmentAssociation:
+    Type: AWS::EC2::TransitGatewayRouteTableAssociation
+    DependsOn: InspectionVpcAttachment
+    Properties:
+      TransitGatewayAttachmentId: !Ref InspectionVpcAttachment
+      TransitGatewayRouteTableId: !Ref PostInspectionRouteTable
+
+  Vpc1NewAttachment:
+    Type: AWS::EC2::TransitGatewayVpcAttachment
+    Condition: CreateVpc1Attachment
+    Properties:
+      TransitGatewayId: !Ref NewTransitGateway
+      VpcId: !Ref Vpc1Id
+      SubnetIds:
+        - !Ref Vpc1TgwSubnetAz1Id
+        - !Ref Vpc1TgwSubnetAz2Id
+      Options:
+        ApplianceModeSupport: disable
+        DnsSupport: enable
+        Ipv6Support: disable
+      Tags:
+        - Key: Name
+          Value: !Sub '${ProjectName}-vpc1-attachment'
+
+  Vpc1NewAttachmentAssociation:
+    Type: AWS::EC2::TransitGatewayRouteTableAssociation
+    Condition: CreateVpc1Attachment
+    DependsOn: Vpc1NewAttachment
+    Properties:
+      TransitGatewayAttachmentId: !Ref Vpc1NewAttachment
+      TransitGatewayRouteTableId: !Ref NewPreInspectionRouteTable
+
+  Vpc2NewAttachment:
+    Type: AWS::EC2::TransitGatewayVpcAttachment
+    Condition: CreateVpc2Attachment
+    Properties:
+      TransitGatewayId: !Ref NewTransitGateway
+      VpcId: !Ref Vpc2Id
+      SubnetIds:
+        - !Ref Vpc2TgwSubnetAz1Id
+        - !Ref Vpc2TgwSubnetAz2Id
+      Options:
+        ApplianceModeSupport: disable
+        DnsSupport: enable
+        Ipv6Support: disable
+      Tags:
+        - Key: Name
+          Value: !Sub '${ProjectName}-vpc2-attachment'
+
+  Vpc2NewAttachmentAssociation:
+    Type: AWS::EC2::TransitGatewayRouteTableAssociation
+    Condition: CreateVpc2Attachment
+    DependsOn: Vpc2NewAttachment
+    Properties:
+      TransitGatewayAttachmentId: !Ref Vpc2NewAttachment
+      TransitGatewayRouteTableId: !Ref NewPreInspectionRouteTable
+
+  Vpc3NewAttachment:
+    Type: AWS::EC2::TransitGatewayVpcAttachment
+    Condition: CreateVpc3Attachment
+    Properties:
+      TransitGatewayId: !Ref NewTransitGateway
+      VpcId: !Ref Vpc3Id
+      SubnetIds:
+        - !Ref Vpc3TgwSubnetAz1Id
+        - !Ref Vpc3TgwSubnetAz2Id
+      Options:
+        ApplianceModeSupport: disable
+        DnsSupport: enable
+        Ipv6Support: disable
+      Tags:
+        - Key: Name
+          Value: !Sub '${ProjectName}-vpc3-attachment'
+
+  Vpc3NewAttachmentAssociation:
+    Type: AWS::EC2::TransitGatewayRouteTableAssociation
+    Condition: CreateVpc3Attachment
+    DependsOn: Vpc3NewAttachment
+    Properties:
+      TransitGatewayAttachmentId: !Ref Vpc3NewAttachment
+      TransitGatewayRouteTableId: !Ref NewPreInspectionRouteTable
+
+  Vpc4NewAttachment:
+    Type: AWS::EC2::TransitGatewayVpcAttachment
+    Condition: CreateVpc4Attachment
+    Properties:
+      TransitGatewayId: !Ref NewTransitGateway
+      VpcId: !Ref Vpc4Id
+      SubnetIds:
+        - !Ref Vpc4TgwSubnetAz1Id
+        - !Ref Vpc4TgwSubnetAz2Id
+      Options:
+        ApplianceModeSupport: disable
+        DnsSupport: enable
+        Ipv6Support: disable
+      Tags:
+        - Key: Name
+          Value: !Sub '${ProjectName}-vpc4-attachment'
+
+  Vpc4NewAttachmentAssociation:
+    Type: AWS::EC2::TransitGatewayRouteTableAssociation
+    Condition: CreateVpc4Attachment
+    DependsOn: Vpc4NewAttachment
+    Properties:
+      TransitGatewayAttachmentId: !Ref Vpc4NewAttachment
+      TransitGatewayRouteTableId: !Ref NewPreInspectionRouteTable
+
+  Vpc5NewAttachment:
+    Type: AWS::EC2::TransitGatewayVpcAttachment
+    Condition: CreateVpc5Attachment
+    Properties:
+      TransitGatewayId: !Ref NewTransitGateway
+      VpcId: !Ref Vpc5Id
+      SubnetIds:
+        - !Ref Vpc5TgwSubnetAz1Id
+        - !Ref Vpc5TgwSubnetAz2Id
+      Options:
+        ApplianceModeSupport: disable
+        DnsSupport: enable
+        Ipv6Support: disable
+      Tags:
+        - Key: Name
+          Value: !Sub '${ProjectName}-vpc5-attachment'
+
+  Vpc5NewAttachmentAssociation:
+    Type: AWS::EC2::TransitGatewayRouteTableAssociation
+    Condition: CreateVpc5Attachment
+    DependsOn: Vpc5NewAttachment
+    Properties:
+      TransitGatewayAttachmentId: !Ref Vpc5NewAttachment
+      TransitGatewayRouteTableId: !Ref NewPreInspectionRouteTable
+
+  SpokeToVpc1InspectionRoute:
+    Type: AWS::EC2::TransitGatewayRoute
+    Condition: UseSharedPreInspectionRt
+    Properties:
+      TransitGatewayRouteTableId: !If [CreateNewTgw, !Ref NewPreInspectionRouteTable, !Ref ExistingSpokeTgwRouteTableId]
+      DestinationCidrBlock: !Ref Vpc1Cidr
+      TransitGatewayAttachmentId: !Ref InspectionVpcAttachment
+
+
+  Vpc1SpokeToVpc2InspectionRoute:
+    Type: AWS::EC2::TransitGatewayRoute
+    Condition: UsePerVpcExistingSpokeRt
+    Properties:
+      TransitGatewayRouteTableId: !Ref Vpc1SpokeTgwRouteTableId
+      DestinationCidrBlock: !Ref Vpc2Cidr
+      TransitGatewayAttachmentId: !Ref InspectionVpcAttachment
+
+  Vpc1SpokeToVpc3InspectionRoute:
+    Type: AWS::EC2::TransitGatewayRoute
+    Condition: UsePerVpcExistingSpokeRt
+    Properties:
+      TransitGatewayRouteTableId: !Ref Vpc1SpokeTgwRouteTableId
+      DestinationCidrBlock: !Ref Vpc3Cidr
+      TransitGatewayAttachmentId: !Ref InspectionVpcAttachment
+
+  Vpc1SpokeToVpc4InspectionRoute:
+    Type: AWS::EC2::TransitGatewayRoute
+    Condition: UsePerVpcExistingSpokeRt
+    Properties:
+      TransitGatewayRouteTableId: !Ref Vpc1SpokeTgwRouteTableId
+      DestinationCidrBlock: !Ref Vpc4Cidr
+      TransitGatewayAttachmentId: !Ref InspectionVpcAttachment
+
+  Vpc1SpokeToVpc5InspectionRoute:
+    Type: AWS::EC2::TransitGatewayRoute
+    Condition: HasVpc5AndPerVpcExistingRt
+    Properties:
+      TransitGatewayRouteTableId: !Ref Vpc1SpokeTgwRouteTableId
+      DestinationCidrBlock: !Ref Vpc5Cidr
+      TransitGatewayAttachmentId: !Ref InspectionVpcAttachment
+
+  Vpc2SpokeToVpc1InspectionRoute:
+    Type: AWS::EC2::TransitGatewayRoute
+    Condition: UsePerVpcExistingSpokeRt
+    Properties:
+      TransitGatewayRouteTableId: !Ref Vpc2SpokeTgwRouteTableId
+      DestinationCidrBlock: !Ref Vpc1Cidr
+      TransitGatewayAttachmentId: !Ref InspectionVpcAttachment
+
+  Vpc2SpokeToVpc3InspectionRoute:
+    Type: AWS::EC2::TransitGatewayRoute
+    Condition: UsePerVpcExistingSpokeRt
+    Properties:
+      TransitGatewayRouteTableId: !Ref Vpc2SpokeTgwRouteTableId
+      DestinationCidrBlock: !Ref Vpc3Cidr
+      TransitGatewayAttachmentId: !Ref InspectionVpcAttachment
+
+  Vpc2SpokeToVpc4InspectionRoute:
+    Type: AWS::EC2::TransitGatewayRoute
+    Condition: UsePerVpcExistingSpokeRt
+    Properties:
+      TransitGatewayRouteTableId: !Ref Vpc2SpokeTgwRouteTableId
+      DestinationCidrBlock: !Ref Vpc4Cidr
+      TransitGatewayAttachmentId: !Ref InspectionVpcAttachment
+
+  Vpc2SpokeToVpc5InspectionRoute:
+    Type: AWS::EC2::TransitGatewayRoute
+    Condition: HasVpc5AndPerVpcExistingRt
+    Properties:
+      TransitGatewayRouteTableId: !Ref Vpc2SpokeTgwRouteTableId
+      DestinationCidrBlock: !Ref Vpc5Cidr
+      TransitGatewayAttachmentId: !Ref InspectionVpcAttachment
+
+  Vpc3SpokeToVpc1InspectionRoute:
+    Type: AWS::EC2::TransitGatewayRoute
+    Condition: UsePerVpcExistingSpokeRt
+    Properties:
+      TransitGatewayRouteTableId: !Ref Vpc3SpokeTgwRouteTableId
+      DestinationCidrBlock: !Ref Vpc1Cidr
+      TransitGatewayAttachmentId: !Ref InspectionVpcAttachment
+
+  Vpc3SpokeToVpc2InspectionRoute:
+    Type: AWS::EC2::TransitGatewayRoute
+    Condition: UsePerVpcExistingSpokeRt
+    Properties:
+      TransitGatewayRouteTableId: !Ref Vpc3SpokeTgwRouteTableId
+      DestinationCidrBlock: !Ref Vpc2Cidr
+      TransitGatewayAttachmentId: !Ref InspectionVpcAttachment
+
+  Vpc3SpokeToVpc4InspectionRoute:
+    Type: AWS::EC2::TransitGatewayRoute
+    Condition: UsePerVpcExistingSpokeRt
+    Properties:
+      TransitGatewayRouteTableId: !Ref Vpc3SpokeTgwRouteTableId
+      DestinationCidrBlock: !Ref Vpc4Cidr
+      TransitGatewayAttachmentId: !Ref InspectionVpcAttachment
+
+  Vpc3SpokeToVpc5InspectionRoute:
+    Type: AWS::EC2::TransitGatewayRoute
+    Condition: HasVpc5AndPerVpcExistingRt
+    Properties:
+      TransitGatewayRouteTableId: !Ref Vpc3SpokeTgwRouteTableId
+      DestinationCidrBlock: !Ref Vpc5Cidr
+      TransitGatewayAttachmentId: !Ref InspectionVpcAttachment
+
+  Vpc4SpokeToVpc1InspectionRoute:
+    Type: AWS::EC2::TransitGatewayRoute
+    Condition: UsePerVpcExistingSpokeRt
+    Properties:
+      TransitGatewayRouteTableId: !Ref Vpc4SpokeTgwRouteTableId
+      DestinationCidrBlock: !Ref Vpc1Cidr
+      TransitGatewayAttachmentId: !Ref InspectionVpcAttachment
+
+  Vpc4SpokeToVpc2InspectionRoute:
+    Type: AWS::EC2::TransitGatewayRoute
+    Condition: UsePerVpcExistingSpokeRt
+    Properties:
+      TransitGatewayRouteTableId: !Ref Vpc4SpokeTgwRouteTableId
+      DestinationCidrBlock: !Ref Vpc2Cidr
+      TransitGatewayAttachmentId: !Ref InspectionVpcAttachment
+
+  Vpc4SpokeToVpc3InspectionRoute:
+    Type: AWS::EC2::TransitGatewayRoute
+    Condition: UsePerVpcExistingSpokeRt
+    Properties:
+      TransitGatewayRouteTableId: !Ref Vpc4SpokeTgwRouteTableId
+      DestinationCidrBlock: !Ref Vpc3Cidr
+      TransitGatewayAttachmentId: !Ref InspectionVpcAttachment
+
+  Vpc4SpokeToVpc5InspectionRoute:
+    Type: AWS::EC2::TransitGatewayRoute
+    Condition: HasVpc5AndPerVpcExistingRt
+    Properties:
+      TransitGatewayRouteTableId: !Ref Vpc4SpokeTgwRouteTableId
+      DestinationCidrBlock: !Ref Vpc5Cidr
+      TransitGatewayAttachmentId: !Ref InspectionVpcAttachment
+
+  Vpc5SpokeToVpc1InspectionRoute:
+    Type: AWS::EC2::TransitGatewayRoute
+    Condition: HasVpc5AndPerVpcExistingRt
+    Properties:
+      TransitGatewayRouteTableId: !Ref Vpc5SpokeTgwRouteTableId
+      DestinationCidrBlock: !Ref Vpc1Cidr
+      TransitGatewayAttachmentId: !Ref InspectionVpcAttachment
+
+  Vpc5SpokeToVpc2InspectionRoute:
+    Type: AWS::EC2::TransitGatewayRoute
+    Condition: HasVpc5AndPerVpcExistingRt
+    Properties:
+      TransitGatewayRouteTableId: !Ref Vpc5SpokeTgwRouteTableId
+      DestinationCidrBlock: !Ref Vpc2Cidr
+      TransitGatewayAttachmentId: !Ref InspectionVpcAttachment
+
+  Vpc5SpokeToVpc3InspectionRoute:
+    Type: AWS::EC2::TransitGatewayRoute
+    Condition: HasVpc5AndPerVpcExistingRt
+    Properties:
+      TransitGatewayRouteTableId: !Ref Vpc5SpokeTgwRouteTableId
+      DestinationCidrBlock: !Ref Vpc3Cidr
+      TransitGatewayAttachmentId: !Ref InspectionVpcAttachment
+
+  Vpc5SpokeToVpc4InspectionRoute:
+    Type: AWS::EC2::TransitGatewayRoute
+    Condition: HasVpc5AndPerVpcExistingRt
+    Properties:
+      TransitGatewayRouteTableId: !Ref Vpc5SpokeTgwRouteTableId
+      DestinationCidrBlock: !Ref Vpc4Cidr
+      TransitGatewayAttachmentId: !Ref InspectionVpcAttachment
+
+  InspectionToVpc1Route:
+    Type: AWS::EC2::TransitGatewayRoute
+    Properties:
+      TransitGatewayRouteTableId: !Ref PostInspectionRouteTable
+      DestinationCidrBlock: !Ref Vpc1Cidr
+      TransitGatewayAttachmentId: !If [CreateNewTgw, !Ref Vpc1NewAttachment, !Ref Vpc1ExistingAttachmentId]
+
+  InspectionTgwAz1ToVpc1FirewallRoute:
+    Type: AWS::EC2::Route
+    Properties:
+      RouteTableId: !Ref InspectionTgwRouteTableAz1Id
+      DestinationCidrBlock: !Ref Vpc1Cidr
+      VpcEndpointId: !Ref FirewallEndpointAz1
+
+  FirewallAz1ToVpc1TgwRoute:
+    Type: AWS::EC2::Route
+    Properties:
+      RouteTableId: !Ref InspectionFirewallRouteTableAz1Id
+      DestinationCidrBlock: !Ref Vpc1Cidr
+      TransitGatewayId: !If [CreateNewTgw, !Ref NewTransitGateway, !Ref ExistingTransitGatewayId]
+
+  InspectionTgwAz2ToVpc1FirewallRoute:
+    Type: AWS::EC2::Route
+    Properties:
+      RouteTableId: !Ref InspectionTgwRouteTableAz2Id
+      DestinationCidrBlock: !Ref Vpc1Cidr
+      VpcEndpointId: !Ref FirewallEndpointAz2
+
+  FirewallAz2ToVpc1TgwRoute:
+    Type: AWS::EC2::Route
+    Properties:
+      RouteTableId: !Ref InspectionFirewallRouteTableAz2Id
+      DestinationCidrBlock: !Ref Vpc1Cidr
+      TransitGatewayId: !If [CreateNewTgw, !Ref NewTransitGateway, !Ref ExistingTransitGatewayId]
+
+  SpokeToVpc2InspectionRoute:
+    Type: AWS::EC2::TransitGatewayRoute
+    Condition: UseSharedPreInspectionRt
+    Properties:
+      TransitGatewayRouteTableId: !If [CreateNewTgw, !Ref NewPreInspectionRouteTable, !Ref ExistingSpokeTgwRouteTableId]
+      DestinationCidrBlock: !Ref Vpc2Cidr
+      TransitGatewayAttachmentId: !Ref InspectionVpcAttachment
+
+  InspectionToVpc2Route:
+    Type: AWS::EC2::TransitGatewayRoute
+    Properties:
+      TransitGatewayRouteTableId: !Ref PostInspectionRouteTable
+      DestinationCidrBlock: !Ref Vpc2Cidr
+      TransitGatewayAttachmentId: !If [CreateNewTgw, !Ref Vpc2NewAttachment, !Ref Vpc2ExistingAttachmentId]
+
+  InspectionTgwAz1ToVpc2FirewallRoute:
+    Type: AWS::EC2::Route
+    Properties:
+      RouteTableId: !Ref InspectionTgwRouteTableAz1Id
+      DestinationCidrBlock: !Ref Vpc2Cidr
+      VpcEndpointId: !Ref FirewallEndpointAz1
+
+  FirewallAz1ToVpc2TgwRoute:
+    Type: AWS::EC2::Route
+    Properties:
+      RouteTableId: !Ref InspectionFirewallRouteTableAz1Id
+      DestinationCidrBlock: !Ref Vpc2Cidr
+      TransitGatewayId: !If [CreateNewTgw, !Ref NewTransitGateway, !Ref ExistingTransitGatewayId]
+
+  InspectionTgwAz2ToVpc2FirewallRoute:
+    Type: AWS::EC2::Route
+    Properties:
+      RouteTableId: !Ref InspectionTgwRouteTableAz2Id
+      DestinationCidrBlock: !Ref Vpc2Cidr
+      VpcEndpointId: !Ref FirewallEndpointAz2
+
+  FirewallAz2ToVpc2TgwRoute:
+    Type: AWS::EC2::Route
+    Properties:
+      RouteTableId: !Ref InspectionFirewallRouteTableAz2Id
+      DestinationCidrBlock: !Ref Vpc2Cidr
+      TransitGatewayId: !If [CreateNewTgw, !Ref NewTransitGateway, !Ref ExistingTransitGatewayId]
+
+  SpokeToVpc3InspectionRoute:
+    Type: AWS::EC2::TransitGatewayRoute
+    Condition: UseSharedPreInspectionRt
+    Properties:
+      TransitGatewayRouteTableId: !If [CreateNewTgw, !Ref NewPreInspectionRouteTable, !Ref ExistingSpokeTgwRouteTableId]
+      DestinationCidrBlock: !Ref Vpc3Cidr
+      TransitGatewayAttachmentId: !Ref InspectionVpcAttachment
+
+  InspectionToVpc3Route:
+    Type: AWS::EC2::TransitGatewayRoute
+    Properties:
+      TransitGatewayRouteTableId: !Ref PostInspectionRouteTable
+      DestinationCidrBlock: !Ref Vpc3Cidr
+      TransitGatewayAttachmentId: !If [CreateNewTgw, !Ref Vpc3NewAttachment, !Ref Vpc3ExistingAttachmentId]
+
+  InspectionTgwAz1ToVpc3FirewallRoute:
+    Type: AWS::EC2::Route
+    Properties:
+      RouteTableId: !Ref InspectionTgwRouteTableAz1Id
+      DestinationCidrBlock: !Ref Vpc3Cidr
+      VpcEndpointId: !Ref FirewallEndpointAz1
+
+  FirewallAz1ToVpc3TgwRoute:
+    Type: AWS::EC2::Route
+    Properties:
+      RouteTableId: !Ref InspectionFirewallRouteTableAz1Id
+      DestinationCidrBlock: !Ref Vpc3Cidr
+      TransitGatewayId: !If [CreateNewTgw, !Ref NewTransitGateway, !Ref ExistingTransitGatewayId]
+
+  InspectionTgwAz2ToVpc3FirewallRoute:
+    Type: AWS::EC2::Route
+    Properties:
+      RouteTableId: !Ref InspectionTgwRouteTableAz2Id
+      DestinationCidrBlock: !Ref Vpc3Cidr
+      VpcEndpointId: !Ref FirewallEndpointAz2
+
+  FirewallAz2ToVpc3TgwRoute:
+    Type: AWS::EC2::Route
+    Properties:
+      RouteTableId: !Ref InspectionFirewallRouteTableAz2Id
+      DestinationCidrBlock: !Ref Vpc3Cidr
+      TransitGatewayId: !If [CreateNewTgw, !Ref NewTransitGateway, !Ref ExistingTransitGatewayId]
+
+  SpokeToVpc4InspectionRoute:
+    Type: AWS::EC2::TransitGatewayRoute
+    Condition: UseSharedPreInspectionRt
+    Properties:
+      TransitGatewayRouteTableId: !If [CreateNewTgw, !Ref NewPreInspectionRouteTable, !Ref ExistingSpokeTgwRouteTableId]
+      DestinationCidrBlock: !Ref Vpc4Cidr
+      TransitGatewayAttachmentId: !Ref InspectionVpcAttachment
+
+  InspectionToVpc4Route:
+    Type: AWS::EC2::TransitGatewayRoute
+    Properties:
+      TransitGatewayRouteTableId: !Ref PostInspectionRouteTable
+      DestinationCidrBlock: !Ref Vpc4Cidr
+      TransitGatewayAttachmentId: !If [CreateNewTgw, !Ref Vpc4NewAttachment, !Ref Vpc4ExistingAttachmentId]
+
+  InspectionTgwAz1ToVpc4FirewallRoute:
+    Type: AWS::EC2::Route
+    Properties:
+      RouteTableId: !Ref InspectionTgwRouteTableAz1Id
+      DestinationCidrBlock: !Ref Vpc4Cidr
+      VpcEndpointId: !Ref FirewallEndpointAz1
+
+  FirewallAz1ToVpc4TgwRoute:
+    Type: AWS::EC2::Route
+    Properties:
+      RouteTableId: !Ref InspectionFirewallRouteTableAz1Id
+      DestinationCidrBlock: !Ref Vpc4Cidr
+      TransitGatewayId: !If [CreateNewTgw, !Ref NewTransitGateway, !Ref ExistingTransitGatewayId]
+
+  InspectionTgwAz2ToVpc4FirewallRoute:
+    Type: AWS::EC2::Route
+    Properties:
+      RouteTableId: !Ref InspectionTgwRouteTableAz2Id
+      DestinationCidrBlock: !Ref Vpc4Cidr
+      VpcEndpointId: !Ref FirewallEndpointAz2
+
+  FirewallAz2ToVpc4TgwRoute:
+    Type: AWS::EC2::Route
+    Properties:
+      RouteTableId: !Ref InspectionFirewallRouteTableAz2Id
+      DestinationCidrBlock: !Ref Vpc4Cidr
+      TransitGatewayId: !If [CreateNewTgw, !Ref NewTransitGateway, !Ref ExistingTransitGatewayId]
+
+  SpokeToVpc5InspectionRoute:
+    Type: AWS::EC2::TransitGatewayRoute
+    Condition: HasVpc5AndSharedPreRt
+    Properties:
+      TransitGatewayRouteTableId: !If [CreateNewTgw, !Ref NewPreInspectionRouteTable, !Ref ExistingSpokeTgwRouteTableId]
+      DestinationCidrBlock: !Ref Vpc5Cidr
+      TransitGatewayAttachmentId: !Ref InspectionVpcAttachment
+
+  InspectionToVpc5Route:
+    Type: AWS::EC2::TransitGatewayRoute
+    Condition: HasVpc5
+    Properties:
+      TransitGatewayRouteTableId: !Ref PostInspectionRouteTable
+      DestinationCidrBlock: !Ref Vpc5Cidr
+      TransitGatewayAttachmentId: !If [CreateNewTgw, !Ref Vpc5NewAttachment, !Ref Vpc5ExistingAttachmentId]
+
+  InspectionTgwAz1ToVpc5FirewallRoute:
+    Type: AWS::EC2::Route
+    Condition: HasVpc5
+    Properties:
+      RouteTableId: !Ref InspectionTgwRouteTableAz1Id
+      DestinationCidrBlock: !Ref Vpc5Cidr
+      VpcEndpointId: !Ref FirewallEndpointAz1
+
+  FirewallAz1ToVpc5TgwRoute:
+    Type: AWS::EC2::Route
+    Condition: HasVpc5
+    Properties:
+      RouteTableId: !Ref InspectionFirewallRouteTableAz1Id
+      DestinationCidrBlock: !Ref Vpc5Cidr
+      TransitGatewayId: !If [CreateNewTgw, !Ref NewTransitGateway, !Ref ExistingTransitGatewayId]
+
+  InspectionTgwAz2ToVpc5FirewallRoute:
+    Type: AWS::EC2::Route
+    Condition: HasVpc5
+    Properties:
+      RouteTableId: !Ref InspectionTgwRouteTableAz2Id
+      DestinationCidrBlock: !Ref Vpc5Cidr
+      VpcEndpointId: !Ref FirewallEndpointAz2
+
+  FirewallAz2ToVpc5TgwRoute:
+    Type: AWS::EC2::Route
+    Condition: HasVpc5
+    Properties:
+      RouteTableId: !Ref InspectionFirewallRouteTableAz2Id
+      DestinationCidrBlock: !Ref Vpc5Cidr
+      TransitGatewayId: !If [CreateNewTgw, !Ref NewTransitGateway, !Ref ExistingTransitGatewayId]
+
+  Vpc1Az1ToVpc2Route:
+    Type: AWS::EC2::Route
+    Properties:
+      RouteTableId: !Ref Vpc1PrivateRouteTableAz1Id
+      DestinationCidrBlock: !Ref Vpc2Cidr
+      TransitGatewayId: !If [CreateNewTgw, !Ref NewTransitGateway, !Ref ExistingTransitGatewayId]
+
+  Vpc1Az2ToVpc2Route:
+    Type: AWS::EC2::Route
+    Properties:
+      RouteTableId: !Ref Vpc1PrivateRouteTableAz2Id
+      DestinationCidrBlock: !Ref Vpc2Cidr
+      TransitGatewayId: !If [CreateNewTgw, !Ref NewTransitGateway, !Ref ExistingTransitGatewayId]
+
+  Vpc1Az1ToVpc3Route:
+    Type: AWS::EC2::Route
+    Properties:
+      RouteTableId: !Ref Vpc1PrivateRouteTableAz1Id
+      DestinationCidrBlock: !Ref Vpc3Cidr
+      TransitGatewayId: !If [CreateNewTgw, !Ref NewTransitGateway, !Ref ExistingTransitGatewayId]
+
+  Vpc1Az2ToVpc3Route:
+    Type: AWS::EC2::Route
+    Properties:
+      RouteTableId: !Ref Vpc1PrivateRouteTableAz2Id
+      DestinationCidrBlock: !Ref Vpc3Cidr
+      TransitGatewayId: !If [CreateNewTgw, !Ref NewTransitGateway, !Ref ExistingTransitGatewayId]
+
+  Vpc1Az1ToVpc4Route:
+    Type: AWS::EC2::Route
+    Properties:
+      RouteTableId: !Ref Vpc1PrivateRouteTableAz1Id
+      DestinationCidrBlock: !Ref Vpc4Cidr
+      TransitGatewayId: !If [CreateNewTgw, !Ref NewTransitGateway, !Ref ExistingTransitGatewayId]
+
+  Vpc1Az2ToVpc4Route:
+    Type: AWS::EC2::Route
+    Properties:
+      RouteTableId: !Ref Vpc1PrivateRouteTableAz2Id
+      DestinationCidrBlock: !Ref Vpc4Cidr
+      TransitGatewayId: !If [CreateNewTgw, !Ref NewTransitGateway, !Ref ExistingTransitGatewayId]
+
+  Vpc1Az1ToVpc5Route:
+    Type: AWS::EC2::Route
+    Condition: HasVpc5
+    Properties:
+      RouteTableId: !Ref Vpc1PrivateRouteTableAz1Id
+      DestinationCidrBlock: !Ref Vpc5Cidr
+      TransitGatewayId: !If [CreateNewTgw, !Ref NewTransitGateway, !Ref ExistingTransitGatewayId]
+
+  Vpc1Az2ToVpc5Route:
+    Type: AWS::EC2::Route
+    Condition: HasVpc5
+    Properties:
+      RouteTableId: !Ref Vpc1PrivateRouteTableAz2Id
+      DestinationCidrBlock: !Ref Vpc5Cidr
+      TransitGatewayId: !If [CreateNewTgw, !Ref NewTransitGateway, !Ref ExistingTransitGatewayId]
+
+  Vpc2Az1ToVpc1Route:
+    Type: AWS::EC2::Route
+    Properties:
+      RouteTableId: !Ref Vpc2PrivateRouteTableAz1Id
+      DestinationCidrBlock: !Ref Vpc1Cidr
+      TransitGatewayId: !If [CreateNewTgw, !Ref NewTransitGateway, !Ref ExistingTransitGatewayId]
+
+  Vpc2Az2ToVpc1Route:
+    Type: AWS::EC2::Route
+    Properties:
+      RouteTableId: !Ref Vpc2PrivateRouteTableAz2Id
+      DestinationCidrBlock: !Ref Vpc1Cidr
+      TransitGatewayId: !If [CreateNewTgw, !Ref NewTransitGateway, !Ref ExistingTransitGatewayId]
+
+  Vpc2Az1ToVpc3Route:
+    Type: AWS::EC2::Route
+    Properties:
+      RouteTableId: !Ref Vpc2PrivateRouteTableAz1Id
+      DestinationCidrBlock: !Ref Vpc3Cidr
+      TransitGatewayId: !If [CreateNewTgw, !Ref NewTransitGateway, !Ref ExistingTransitGatewayId]
+
+  Vpc2Az2ToVpc3Route:
+    Type: AWS::EC2::Route
+    Properties:
+      RouteTableId: !Ref Vpc2PrivateRouteTableAz2Id
+      DestinationCidrBlock: !Ref Vpc3Cidr
+      TransitGatewayId: !If [CreateNewTgw, !Ref NewTransitGateway, !Ref ExistingTransitGatewayId]
+
+  Vpc2Az1ToVpc4Route:
+    Type: AWS::EC2::Route
+    Properties:
+      RouteTableId: !Ref Vpc2PrivateRouteTableAz1Id
+      DestinationCidrBlock: !Ref Vpc4Cidr
+      TransitGatewayId: !If [CreateNewTgw, !Ref NewTransitGateway, !Ref ExistingTransitGatewayId]
+
+  Vpc2Az2ToVpc4Route:
+    Type: AWS::EC2::Route
+    Properties:
+      RouteTableId: !Ref Vpc2PrivateRouteTableAz2Id
+      DestinationCidrBlock: !Ref Vpc4Cidr
+      TransitGatewayId: !If [CreateNewTgw, !Ref NewTransitGateway, !Ref ExistingTransitGatewayId]
+
+  Vpc2Az1ToVpc5Route:
+    Type: AWS::EC2::Route
+    Condition: HasVpc5
+    Properties:
+      RouteTableId: !Ref Vpc2PrivateRouteTableAz1Id
+      DestinationCidrBlock: !Ref Vpc5Cidr
+      TransitGatewayId: !If [CreateNewTgw, !Ref NewTransitGateway, !Ref ExistingTransitGatewayId]
+
+  Vpc2Az2ToVpc5Route:
+    Type: AWS::EC2::Route
+    Condition: HasVpc5
+    Properties:
+      RouteTableId: !Ref Vpc2PrivateRouteTableAz2Id
+      DestinationCidrBlock: !Ref Vpc5Cidr
+      TransitGatewayId: !If [CreateNewTgw, !Ref NewTransitGateway, !Ref ExistingTransitGatewayId]
+
+  Vpc3Az1ToVpc1Route:
+    Type: AWS::EC2::Route
+    Properties:
+      RouteTableId: !Ref Vpc3PrivateRouteTableAz1Id
+      DestinationCidrBlock: !Ref Vpc1Cidr
+      TransitGatewayId: !If [CreateNewTgw, !Ref NewTransitGateway, !Ref ExistingTransitGatewayId]
+
+  Vpc3Az2ToVpc1Route:
+    Type: AWS::EC2::Route
+    Properties:
+      RouteTableId: !Ref Vpc3PrivateRouteTableAz2Id
+      DestinationCidrBlock: !Ref Vpc1Cidr
+      TransitGatewayId: !If [CreateNewTgw, !Ref NewTransitGateway, !Ref ExistingTransitGatewayId]
+
+  Vpc3Az1ToVpc2Route:
+    Type: AWS::EC2::Route
+    Properties:
+      RouteTableId: !Ref Vpc3PrivateRouteTableAz1Id
+      DestinationCidrBlock: !Ref Vpc2Cidr
+      TransitGatewayId: !If [CreateNewTgw, !Ref NewTransitGateway, !Ref ExistingTransitGatewayId]
+
+  Vpc3Az2ToVpc2Route:
+    Type: AWS::EC2::Route
+    Properties:
+      RouteTableId: !Ref Vpc3PrivateRouteTableAz2Id
+      DestinationCidrBlock: !Ref Vpc2Cidr
+      TransitGatewayId: !If [CreateNewTgw, !Ref NewTransitGateway, !Ref ExistingTransitGatewayId]
+
+  Vpc3Az1ToVpc4Route:
+    Type: AWS::EC2::Route
+    Properties:
+      RouteTableId: !Ref Vpc3PrivateRouteTableAz1Id
+      DestinationCidrBlock: !Ref Vpc4Cidr
+      TransitGatewayId: !If [CreateNewTgw, !Ref NewTransitGateway, !Ref ExistingTransitGatewayId]
+
+  Vpc3Az2ToVpc4Route:
+    Type: AWS::EC2::Route
+    Properties:
+      RouteTableId: !Ref Vpc3PrivateRouteTableAz2Id
+      DestinationCidrBlock: !Ref Vpc4Cidr
+      TransitGatewayId: !If [CreateNewTgw, !Ref NewTransitGateway, !Ref ExistingTransitGatewayId]
+
+  Vpc3Az1ToVpc5Route:
+    Type: AWS::EC2::Route
+    Condition: HasVpc5
+    Properties:
+      RouteTableId: !Ref Vpc3PrivateRouteTableAz1Id
+      DestinationCidrBlock: !Ref Vpc5Cidr
+      TransitGatewayId: !If [CreateNewTgw, !Ref NewTransitGateway, !Ref ExistingTransitGatewayId]
+
+  Vpc3Az2ToVpc5Route:
+    Type: AWS::EC2::Route
+    Condition: HasVpc5
+    Properties:
+      RouteTableId: !Ref Vpc3PrivateRouteTableAz2Id
+      DestinationCidrBlock: !Ref Vpc5Cidr
+      TransitGatewayId: !If [CreateNewTgw, !Ref NewTransitGateway, !Ref ExistingTransitGatewayId]
+
+  Vpc4Az1ToVpc1Route:
+    Type: AWS::EC2::Route
+    Properties:
+      RouteTableId: !Ref Vpc4PrivateRouteTableAz1Id
+      DestinationCidrBlock: !Ref Vpc1Cidr
+      TransitGatewayId: !If [CreateNewTgw, !Ref NewTransitGateway, !Ref ExistingTransitGatewayId]
+
+  Vpc4Az2ToVpc1Route:
+    Type: AWS::EC2::Route
+    Properties:
+      RouteTableId: !Ref Vpc4PrivateRouteTableAz2Id
+      DestinationCidrBlock: !Ref Vpc1Cidr
+      TransitGatewayId: !If [CreateNewTgw, !Ref NewTransitGateway, !Ref ExistingTransitGatewayId]
+
+  Vpc4Az1ToVpc2Route:
+    Type: AWS::EC2::Route
+    Properties:
+      RouteTableId: !Ref Vpc4PrivateRouteTableAz1Id
+      DestinationCidrBlock: !Ref Vpc2Cidr
+      TransitGatewayId: !If [CreateNewTgw, !Ref NewTransitGateway, !Ref ExistingTransitGatewayId]
+
+  Vpc4Az2ToVpc2Route:
+    Type: AWS::EC2::Route
+    Properties:
+      RouteTableId: !Ref Vpc4PrivateRouteTableAz2Id
+      DestinationCidrBlock: !Ref Vpc2Cidr
+      TransitGatewayId: !If [CreateNewTgw, !Ref NewTransitGateway, !Ref ExistingTransitGatewayId]
+
+  Vpc4Az1ToVpc3Route:
+    Type: AWS::EC2::Route
+    Properties:
+      RouteTableId: !Ref Vpc4PrivateRouteTableAz1Id
+      DestinationCidrBlock: !Ref Vpc3Cidr
+      TransitGatewayId: !If [CreateNewTgw, !Ref NewTransitGateway, !Ref ExistingTransitGatewayId]
+
+  Vpc4Az2ToVpc3Route:
+    Type: AWS::EC2::Route
+    Properties:
+      RouteTableId: !Ref Vpc4PrivateRouteTableAz2Id
+      DestinationCidrBlock: !Ref Vpc3Cidr
+      TransitGatewayId: !If [CreateNewTgw, !Ref NewTransitGateway, !Ref ExistingTransitGatewayId]
+
+  Vpc4Az1ToVpc5Route:
+    Type: AWS::EC2::Route
+    Condition: HasVpc5
+    Properties:
+      RouteTableId: !Ref Vpc4PrivateRouteTableAz1Id
+      DestinationCidrBlock: !Ref Vpc5Cidr
+      TransitGatewayId: !If [CreateNewTgw, !Ref NewTransitGateway, !Ref ExistingTransitGatewayId]
+
+  Vpc4Az2ToVpc5Route:
+    Type: AWS::EC2::Route
+    Condition: HasVpc5
+    Properties:
+      RouteTableId: !Ref Vpc4PrivateRouteTableAz2Id
+      DestinationCidrBlock: !Ref Vpc5Cidr
+      TransitGatewayId: !If [CreateNewTgw, !Ref NewTransitGateway, !Ref ExistingTransitGatewayId]
+
+  Vpc5Az1ToVpc1Route:
+    Type: AWS::EC2::Route
+    Condition: HasVpc5
+    Properties:
+      RouteTableId: !Ref Vpc5PrivateRouteTableAz1Id
+      DestinationCidrBlock: !Ref Vpc1Cidr
+      TransitGatewayId: !If [CreateNewTgw, !Ref NewTransitGateway, !Ref ExistingTransitGatewayId]
+
+  Vpc5Az2ToVpc1Route:
+    Type: AWS::EC2::Route
+    Condition: HasVpc5
+    Properties:
+      RouteTableId: !Ref Vpc5PrivateRouteTableAz2Id
+      DestinationCidrBlock: !Ref Vpc1Cidr
+      TransitGatewayId: !If [CreateNewTgw, !Ref NewTransitGateway, !Ref ExistingTransitGatewayId]
+
+  Vpc5Az1ToVpc2Route:
+    Type: AWS::EC2::Route
+    Condition: HasVpc5
+    Properties:
+      RouteTableId: !Ref Vpc5PrivateRouteTableAz1Id
+      DestinationCidrBlock: !Ref Vpc2Cidr
+      TransitGatewayId: !If [CreateNewTgw, !Ref NewTransitGateway, !Ref ExistingTransitGatewayId]
+
+  Vpc5Az2ToVpc2Route:
+    Type: AWS::EC2::Route
+    Condition: HasVpc5
+    Properties:
+      RouteTableId: !Ref Vpc5PrivateRouteTableAz2Id
+      DestinationCidrBlock: !Ref Vpc2Cidr
+      TransitGatewayId: !If [CreateNewTgw, !Ref NewTransitGateway, !Ref ExistingTransitGatewayId]
+
+  Vpc5Az1ToVpc3Route:
+    Type: AWS::EC2::Route
+    Condition: HasVpc5
+    Properties:
+      RouteTableId: !Ref Vpc5PrivateRouteTableAz1Id
+      DestinationCidrBlock: !Ref Vpc3Cidr
+      TransitGatewayId: !If [CreateNewTgw, !Ref NewTransitGateway, !Ref ExistingTransitGatewayId]
+
+  Vpc5Az2ToVpc3Route:
+    Type: AWS::EC2::Route
+    Condition: HasVpc5
+    Properties:
+      RouteTableId: !Ref Vpc5PrivateRouteTableAz2Id
+      DestinationCidrBlock: !Ref Vpc3Cidr
+      TransitGatewayId: !If [CreateNewTgw, !Ref NewTransitGateway, !Ref ExistingTransitGatewayId]
+
+  Vpc5Az1ToVpc4Route:
+    Type: AWS::EC2::Route
+    Condition: HasVpc5
+    Properties:
+      RouteTableId: !Ref Vpc5PrivateRouteTableAz1Id
+      DestinationCidrBlock: !Ref Vpc4Cidr
+      TransitGatewayId: !If [CreateNewTgw, !Ref NewTransitGateway, !Ref ExistingTransitGatewayId]
+
+  Vpc5Az2ToVpc4Route:
+    Type: AWS::EC2::Route
+    Condition: HasVpc5
+    Properties:
+      RouteTableId: !Ref Vpc5PrivateRouteTableAz2Id
+      DestinationCidrBlock: !Ref Vpc4Cidr
+      TransitGatewayId: !If [CreateNewTgw, !Ref NewTransitGateway, !Ref ExistingTransitGatewayId]
+
+Outputs:
+  EffectiveTransitGatewayId:
+    Value: !If [CreateNewTgw, !Ref NewTransitGateway, !Ref ExistingTransitGatewayId]
+  InspectionVpcAttachmentId:
+    Value: !Ref InspectionVpcAttachment
+  PostInspectionRouteTableId:
+    Value: !Ref PostInspectionRouteTable
+  EffectivePreInspectionRouteTableId:
+    Value: !If [CreateNewTgw, !Ref NewPreInspectionRouteTable, !Ref ExistingSpokeTgwRouteTableId]
+  Vpc1AttachmentId:
+    Value: !If [CreateNewTgw, !Ref Vpc1NewAttachment, !Ref Vpc1ExistingAttachmentId]
+  Vpc2AttachmentId:
+    Value: !If [CreateNewTgw, !Ref Vpc2NewAttachment, !Ref Vpc2ExistingAttachmentId]
+  Vpc3AttachmentId:
+    Value: !If [CreateNewTgw, !Ref Vpc3NewAttachment, !Ref Vpc3ExistingAttachmentId]
+  Vpc4AttachmentId:
+    Value: !If [CreateNewTgw, !Ref Vpc4NewAttachment, !Ref Vpc4ExistingAttachmentId]
+  Vpc5AttachmentId:
+    Condition: HasVpc5
+    Value: !If [CreateNewTgw, !Ref Vpc5NewAttachment, !Ref Vpc5ExistingAttachmentId]
