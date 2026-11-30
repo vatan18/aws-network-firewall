@@ -1,0 +1,118 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >
+  Deploys AWS Network Firewall in two existing inspection subnets.
+  Stateful rules are supplied by the operator; unmatched traffic is dropped.
+
+Parameters:
+  InspectionVpcId:
+    Type: String
+  FirewallSubnetAz1Id:
+    Type: String
+  FirewallSubnetAz2Id:
+    Type: String
+  FirewallName:
+    Type: String
+    Default: centralized-east-west-firewall
+    AllowedPattern: '[A-Za-z0-9-]+'
+  StatefulRulesString:
+    Type: String
+    NoEcho: true
+    MinLength: 1
+    Description: >
+      Approved Suricata rules separated by newlines. Add explicit pass rules
+      for permitted flows and explicit drop rules for flows you want alert-logged.
+  LogRetentionDays:
+    Type: Number
+    Default: 30
+    AllowedValues: [1, 3, 5, 7, 14, 30, 60, 90, 120, 150, 180, 365]
+  EnableDeleteProtection:
+    Type: String
+    Default: 'true'
+    AllowedValues: ['true', 'false']
+
+Conditions:
+  DeleteProtectionEnabled: !Equals [!Ref EnableDeleteProtection, 'true']
+
+Resources:
+  FirewallLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/aws/network-firewall/${FirewallName}'
+      RetentionInDays: !Ref LogRetentionDays
+
+  EastWestStatefulRuleGroup:
+    Type: AWS::NetworkFirewall::RuleGroup
+    Properties:
+      Capacity: 100
+      Description: Explicit stateful east-west allow/deny rules.
+      RuleGroupName: !Sub '${FirewallName}-stateful'
+      Type: STATEFUL
+      RuleGroup:
+        RuleGroup:
+          RulesSource:
+            RulesString:
+              Rules: !Ref StatefulRulesString
+          StatefulRuleOptions:
+            RuleOrder: STRICT_ORDER
+      Tags:
+        - Key: Name
+          Value: !Sub '${FirewallName}-stateful'
+
+  EastWestFirewallPolicy:
+    Type: AWS::NetworkFirewall::FirewallPolicy
+    Properties:
+      FirewallPolicyName: !Sub '${FirewallName}-policy'
+      Description: Strict-order east-west policy; unmatched traffic is dropped.
+      FirewallPolicy:
+        StatelessDefaultActions:
+          - aws:forward_to_sfe
+        StatelessFragmentDefaultActions:
+          - aws:forward_to_sfe
+        StatefulRuleGroupReferences:
+          - ResourceArn: !Ref EastWestStatefulRuleGroup
+        StatefulDefaultActions:
+          - aws:drop_strict
+      Tags:
+        - Key: Name
+          Value: !Sub '${FirewallName}-policy'
+
+  EastWestFirewall:
+    Type: AWS::NetworkFirewall::Firewall
+    Properties:
+      FirewallName: !Ref FirewallName
+      Description: Two-AZ centralized east-west inspection firewall.
+      FirewallPolicyArn: !Ref EastWestFirewallPolicy
+      VpcId: !Ref InspectionVpcId
+      SubnetMappings:
+        - SubnetId: !Ref FirewallSubnetAz1Id
+        - SubnetId: !Ref FirewallSubnetAz2Id
+      DeleteProtection: !If [DeleteProtectionEnabled, true, false]
+      FirewallPolicyChangeProtection: false
+      SubnetChangeProtection: true
+      Tags:
+        - Key: Name
+          Value: !Ref FirewallName
+
+  FirewallLogging:
+    Type: AWS::NetworkFirewall::LoggingConfiguration
+    DependsOn: EastWestFirewall
+    Properties:
+      FirewallArn: !Ref EastWestFirewall
+      LoggingConfiguration:
+        LogDestinationConfigs:
+          - LogType: ALERT
+            LogDestinationType: CloudWatchLogs
+            LogDestination:
+              logGroup: !Ref FirewallLogGroup
+          - LogType: FLOW
+            LogDestinationType: CloudWatchLogs
+            LogDestination:
+              logGroup: !Ref FirewallLogGroup
+
+Outputs:
+  FirewallArn:
+    Value: !Ref EastWestFirewall
+  FirewallName:
+    Value: !Ref FirewallName
+  FirewallLogGroupName:
+    Value: !Ref FirewallLogGroup
