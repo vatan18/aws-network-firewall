@@ -1,0 +1,172 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >
+  Two-AZ inspection VPC foundation for centralized east-west AWS Network Firewall.
+  No NAT Gateway or Internet Gateway is created.
+
+Parameters:
+  ProjectName:
+    Type: String
+    Default: centralized-east-west
+    AllowedPattern: '[A-Za-z0-9-]+'
+  InspectionVpcCidr:
+    Type: String
+    Default: 10.250.0.0/16
+  AvailabilityZone1:
+    Type: AWS::EC2::AvailabilityZone::Name
+  AvailabilityZone2:
+    Type: AWS::EC2::AvailabilityZone::Name
+  FirewallSubnetAz1Cidr:
+    Type: String
+    Default: 10.250.0.0/24
+  TgwSubnetAz1Cidr:
+    Type: String
+    Default: 10.250.1.0/24
+  FirewallSubnetAz2Cidr:
+    Type: String
+    Default: 10.250.2.0/24
+  TgwSubnetAz2Cidr:
+    Type: String
+    Default: 10.250.3.0/24
+
+Rules:
+  DifferentAvailabilityZones:
+    Assertions:
+      - Assert: !Not [!Equals [!Ref AvailabilityZone1, !Ref AvailabilityZone2]]
+        AssertDescription: Select two different Availability Zones.
+
+Resources:
+  InspectionVpc:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: !Ref InspectionVpcCidr
+      EnableDnsSupport: true
+      EnableDnsHostnames: true
+      Tags:
+        - Key: Name
+          Value: !Sub '${ProjectName}-inspection-vpc'
+
+  FirewallSubnetAz1:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref InspectionVpc
+      AvailabilityZone: !Ref AvailabilityZone1
+      CidrBlock: !Ref FirewallSubnetAz1Cidr
+      MapPublicIpOnLaunch: false
+      Tags:
+        - Key: Name
+          Value: !Sub '${ProjectName}-firewall-az1'
+
+  TgwSubnetAz1:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref InspectionVpc
+      AvailabilityZone: !Ref AvailabilityZone1
+      CidrBlock: !Ref TgwSubnetAz1Cidr
+      MapPublicIpOnLaunch: false
+      Tags:
+        - Key: Name
+          Value: !Sub '${ProjectName}-tgw-az1'
+
+  FirewallSubnetAz2:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref InspectionVpc
+      AvailabilityZone: !Ref AvailabilityZone2
+      CidrBlock: !Ref FirewallSubnetAz2Cidr
+      MapPublicIpOnLaunch: false
+      Tags:
+        - Key: Name
+          Value: !Sub '${ProjectName}-firewall-az2'
+
+  TgwSubnetAz2:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref InspectionVpc
+      AvailabilityZone: !Ref AvailabilityZone2
+      CidrBlock: !Ref TgwSubnetAz2Cidr
+      MapPublicIpOnLaunch: false
+      Tags:
+        - Key: Name
+          Value: !Sub '${ProjectName}-tgw-az2'
+
+  FirewallRouteTableAz1:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref InspectionVpc
+      Tags:
+        - Key: Name
+          Value: !Sub '${ProjectName}-firewall-rt-az1'
+
+  FirewallRouteTableAz2:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref InspectionVpc
+      Tags:
+        - Key: Name
+          Value: !Sub '${ProjectName}-firewall-rt-az2'
+
+  TgwRouteTableAz1:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref InspectionVpc
+      Tags:
+        - Key: Name
+          Value: !Sub '${ProjectName}-tgw-rt-az1'
+
+  TgwRouteTableAz2:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref InspectionVpc
+      Tags:
+        - Key: Name
+          Value: !Sub '${ProjectName}-tgw-rt-az2'
+
+  FirewallSubnetRouteAssociationAz1:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref FirewallSubnetAz1
+      RouteTableId: !Ref FirewallRouteTableAz1
+
+  FirewallSubnetRouteAssociationAz2:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref FirewallSubnetAz2
+      RouteTableId: !Ref FirewallRouteTableAz2
+
+  TgwSubnetRouteAssociationAz1:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref TgwSubnetAz1
+      RouteTableId: !Ref TgwRouteTableAz1
+
+  TgwSubnetRouteAssociationAz2:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref TgwSubnetAz2
+      RouteTableId: !Ref TgwRouteTableAz2
+
+Outputs:
+  InspectionVpcId:
+    Value: !Ref InspectionVpc
+  InspectionVpcCidr:
+    Value: !Ref InspectionVpcCidr
+  FirewallSubnetAz1Id:
+    Value: !Ref FirewallSubnetAz1
+  FirewallSubnetAz2Id:
+    Value: !Ref FirewallSubnetAz2
+  TgwSubnetAz1Id:
+    Value: !Ref TgwSubnetAz1
+  TgwSubnetAz2Id:
+    Value: !Ref TgwSubnetAz2
+  FirewallRouteTableAz1Id:
+    Value: !Ref FirewallRouteTableAz1
+  FirewallRouteTableAz2Id:
+    Value: !Ref FirewallRouteTableAz2
+  TgwRouteTableAz1Id:
+    Value: !Ref TgwRouteTableAz1
+  TgwRouteTableAz2Id:
+    Value: !Ref TgwRouteTableAz2
+  AvailabilityZone1:
+    Value: !Ref AvailabilityZone1
+  AvailabilityZone2:
+    Value: !Ref AvailabilityZone2
